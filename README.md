@@ -2,6 +2,15 @@
 
 `attest` is a small Go command-line utility for signing and verifying single-file HTML documents. It signs the exact HTML bytes with a GPG detached OpenPGP signature, then appends a hidden HTML-comment evidence trailer containing the signature and metadata.
 
+## Operator policy before 1.0
+
+The goal is for one operator to sign a document and verify its exact bytes
+offline. A valid signature and a match to an independently trusted signer
+are separate results. Defer freshness, post-quantum cryptography and protocol
+versioning. Existing format markers do not imply a compatibility commitment.
+Only the operator can explicitly authorize a 1.0 release. Passing tests or
+completing the milestone does not authorize one.
+
 ## What it proves
 
 With `--trusted FULL_FINGERPRINT`, successful verification proves `AUTHENTIC`: the signed bytes match the detached signature, and the signer fingerprint exactly matches a verifier-supplied trusted fingerprint.
@@ -28,6 +37,23 @@ go test ./...
 
 The application uses only the Go standard library. The only external runtime dependency is the local `gpg` executable.
 
+### Check a signed page across all three projects
+
+With sibling checkouts named `attest`, `smol` and `attest-web`, run these
+commands from `attest`. Use Go 1.26 or newer for `smol`, Node 24, npm and GnuPG
+with `gpg`, `gpg-agent` and `gpgconf` available.
+
+```sh
+(cd ../attest-web && npm ci --ignore-scripts)
+../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts
+```
+
+The test uses a temporary site and a disposable Ed25519 key. It compares a
+real signed `.html` page with its gzip copy and the extracted original, then
+checks the CLI and TypeScript verdicts with and without an expected signer.
+It fails if a required checkout or tool is missing. Standalone `go test ./...`
+still works without the sibling projects and skips GPG tests if GPG is absent.
+
 ## Usage
 
 Options must appear before the input file because the CLI uses Go's standard `flag` package.
@@ -50,7 +76,11 @@ attest sign page.html -k ABCD1234
 attest sign -k KEY page.html
 ```
 
-By default this writes `page.attest.html`. Use `--force` to overwrite and `--strip-existing` to remove a well-formed existing trailer before re-signing the original payload.
+By default this writes `page.attest.html`. Use `--force` to overwrite.
+`--strip-existing` re-signs the extracted original bytes after checking the
+existing trailer, payload length and hashes. It does not verify the previous
+signature. To edit a signed page, extract the payload first, edit it and
+sign the edited file.
 
 ### Verify with a trusted fingerprint
 
@@ -87,10 +117,11 @@ WARNING: no trusted fingerprint supplied; authenticity is not established
 ### Extract manually
 
 ```sh
-attest extract page.attest.html \
+attest extract \
   --payload-out page.payload.html \
   --sig-out page.sig.asc \
-  --evidence-out page.evidence.json
+  --evidence-out page.evidence.json \
+  page.attest.html
 
 gpg --verify page.sig.asc page.payload.html
 ```
@@ -98,6 +129,9 @@ gpg --verify page.sig.asc page.payload.html
 `extract` does not run GPG verification.
 
 ## Trailer format
+
+See [Signing one document](SPEC.md) for the byte layout, evidence fields,
+verification results and practical limits.
 
 The final file is:
 

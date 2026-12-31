@@ -143,3 +143,29 @@ func TestFingerprintNormalization(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestStripExistingRequiresExtractableEvidence(t *testing.T) {
+	payload := []byte("original\r\n")
+	for _, tc := range []struct {
+		name   string
+		change func(*Evidence)
+		want   error
+	}{
+		{"missing evidence", func(e *Evidence) { *e = Evidence{} }, errEvidenceRequired},
+		{"wrong length", func(e *Evidence) { e.SignedPrefix.Length++ }, errPayloadLen},
+		{"changed digest", func(e *Evidence) { e.SignedPrefix.SHA256 = strings.Repeat("0", 64) }, errPayloadHash},
+		{"empty signature", func(e *Evidence) { e.Signatures[0].Armor = " \n" }, errUnsupportedSig},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := sampleEvidence(payload)
+			tc.change(&e)
+			data, err := buildAttestedFile(payload, e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := payloadForSigning(data, true); !errors.Is(err, tc.want) || got != nil {
+				t.Fatalf("strip returned %q, %v, want no bytes and %v", got, err, tc.want)
+			}
+		})
+	}
+}

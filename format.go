@@ -229,7 +229,7 @@ func parseAndValidateAttestation(data []byte) (ParsedAttestation, error) {
 		return ParsedAttestation{}, errPayloadHash
 	}
 	sig, ok := firstOpenPGPSignature(evidence)
-	if !ok || sig.Armor == "" {
+	if !ok || strings.TrimSpace(sig.Armor) == "" {
 		return ParsedAttestation{}, errUnsupportedSig
 	}
 	return ParsedAttestation{Payload: payload, Evidence: evidence, EvidenceJSON: evidenceJSON, Signature: sig}, nil
@@ -248,11 +248,13 @@ func payloadForSigning(input []byte, stripExisting bool) ([]byte, error) {
 	if !bytes.Contains(input, []byte(StartMarker)) && !bytes.Contains(input, []byte(EndMarker)) {
 		return input, nil
 	}
-	payload, _, _, err := parseTrailer(input)
+	// Strip only a document we could extract. This checks the envelope and
+	// payload digests, without trusting or verifying the previous signer.
+	parsed, err := parseAndValidateAttestation(input)
 	if err != nil {
 		return nil, fmt.Errorf("existing attestation trailer is malformed: %w", err)
 	}
-	return payload, nil
+	return parsed.Payload, nil
 }
 
 func normalizeFingerprint(s string) string {

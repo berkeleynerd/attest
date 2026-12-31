@@ -15,24 +15,14 @@ func TestIntegrationGPGWorkflow(t *testing.T) {
 	if _, err := exec.LookPath("gpg"); err != nil {
 		t.Skip("gpg not installed")
 	}
-	oldHome, hadHome := os.LookupEnv("GNUPGHOME")
-	defer func() {
-		if hadHome {
-			os.Setenv("GNUPGHOME", oldHome)
-		} else {
-			os.Unsetenv("GNUPGHOME")
-		}
-	}()
-
 	home := newGNUPGHome(t)
-	defer killGPGAgent(home)
-	os.Setenv("GNUPGHOME", home)
+	t.Setenv("GNUPGHOME", home)
 	fprA := generateKey(t, home, "Attest Test A <a@example.invalid>", "a@example.invalid")
 	fprB := generateKey(t, home, "Attest Test B <b@example.invalid>", "b@example.invalid")
 
 	dir := t.TempDir()
 	input := filepath.Join(dir, "page.html")
-	payload := []byte("<html>\n<body>Hello</body>\n</html>\n")
+	payload := []byte("<html>\r\n<body>Café — 東京</body>\r\n</html>\r\n")
 	if err := os.WriteFile(input, payload, 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -123,20 +113,23 @@ func TestIntegrationGPGWorkflow(t *testing.T) {
 	}
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"attest", "verify", "--trusted", fprB, resigned}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "AUTHENTIC:") {
+	resignedOut := filepath.Join(dir, "resigned.payload.html")
+	if code := run([]string{"attest", "verify", "--trusted", fprB, "--payload-out", resignedOut, resigned}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "AUTHENTIC:") {
 		t.Fatalf("new trust code %d out %s err %s", code, out.String(), errOut.String())
+	}
+	if got, err := os.ReadFile(resignedOut); err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("re-signing changed the payload: got %q, err %v", got, err)
 	}
 
 	missingHome := newGNUPGHome(t)
-	defer killGPGAgent(missingHome)
-	os.Setenv("GNUPGHOME", missingHome)
+	t.Setenv("GNUPGHOME", missingHome)
 	out.Reset()
 	errOut.Reset()
 	if code := run([]string{"attest", "verify", "--trusted", fprA, attested}, &out, &errOut); code != 1 || !strings.Contains(out.String(), "UNKNOWN: signer's public key is not available") {
 		t.Fatalf("missing pub code %d out %s err %s", code, out.String(), errOut.String())
 	}
 
-	os.Setenv("GNUPGHOME", home)
+	t.Setenv("GNUPGHOME", home)
 	out.Reset()
 	errOut.Reset()
 	if code := run([]string{"attest", "verify", "--trusted", strings.Repeat("0", 40), attested}, &out, &errOut); code != 1 || !strings.Contains(out.String(), "did not match") {
@@ -150,6 +143,12 @@ func newGNUPGHome(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		killGPGAgent(d)
+		if err := os.RemoveAll(d); err != nil {
+			t.Error(err)
+		}
+	})
 	if err := os.Chmod(d, 0700); err != nil {
 		t.Fatal(err)
 	}

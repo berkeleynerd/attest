@@ -15,7 +15,6 @@ func TestIntegrationRejectsTextModeSignatures(t *testing.T) {
 		t.Skip("gpg not installed")
 	}
 	home := newGNUPGHome(t)
-	t.Cleanup(func() { killGPGAgent(home); os.RemoveAll(home) })
 	t.Setenv("GNUPGHOME", home)
 	fingerprint := generateKey(t, home, "Binary Signature Test <binary@example.invalid>", "binary@example.invalid")
 	dir := t.TempDir()
