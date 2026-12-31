@@ -54,6 +54,14 @@ checks the CLI and TypeScript verdicts with and without an expected signer.
 It fails if a required checkout or tool is missing. Standalone `go test ./...`
 still works without the sibling projects and skips GPG tests if GPG is absent.
 
+### Try the offline archive experiment
+
+The [archive assessment](ARCHIVE.md) compares ways to browse the four signed
+`smol` sample pages. With the same test dependencies as above, run
+`../attest-web/node_modules/.bin/tsx test/archive-demo.ts` from this directory
+and open the printed loopback URL. Press Ctrl+C to stop. The demo uses only
+sample files and a disposable test key. It adds no commands to the Go binary.
+
 ## Usage
 
 Options must appear before the input file because the CLI uses Go's standard `flag` package.

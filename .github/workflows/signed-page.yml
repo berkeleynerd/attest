@@ -44,3 +44,6 @@ jobs:
       - name: Verify a real smol page with both readers
         working-directory: attest
         run: ../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts
+      - name: Browse the signed smol sample in the test-only loopback reader
+        working-directory: attest
+        run: ../attest-web/node_modules/.bin/tsx --test test/archive.test.ts
