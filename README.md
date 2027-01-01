@@ -122,6 +122,16 @@ SIGNER: ABCD1234EF567890ABCD1234EF567890ABCD1234
 WARNING: no trusted fingerprint supplied; authenticity is not established
 ```
 
+### Prepare for offline verification
+
+You can verify saved pages on a replacement computer without internet access
+or the private signing key if you prepare in advance.
+
+- Back up the signed files and the signer's public OpenPGP certificate offline.
+- Independently confirm the full signing key or subkey fingerprint and store it separately.
+- Save trusted copies of `attest` and GnuPG for the replacement system.
+- Import the certificate into a fresh keyring and [test verification](#verify-with-a-trusted-fingerprint) offline.
+
 ### Extract manually
 
 ```sh
