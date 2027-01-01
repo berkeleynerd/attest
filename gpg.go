@@ -78,6 +78,7 @@ const (
 )
 
 type SignatureStatus struct {
+	HasStatus      bool
 	GoodSig        bool
 	ValidSig       bool
 	BadSig         bool
@@ -110,6 +111,7 @@ func parseGPGStatus(output string) SignatureStatus {
 		if len(fields) == 0 {
 			continue
 		}
+		st.HasStatus = true
 		switch fields[0] {
 		case "GOODSIG":
 			st.GoodSig = true
@@ -193,6 +195,15 @@ func verifyDetachedWithGPG(gpgPath string, payload []byte, armor string) (Verifi
 		return VerificationClassification{}, fmt.Errorf("could not start gpg: %w", err)
 	}
 	st := parseGPGStatus(res.Stdout)
+	// Nonzero exits also accompany document results such as NODATA and
+	// NO_PUBKEY. Keep those statuses in the normal verdict path.
+	if res.Exit != 0 && !st.HasStatus {
+		detail := strings.TrimSpace(res.Stderr)
+		if detail == "" {
+			detail = "check --gpg and the GnuPG configuration"
+		}
+		return VerificationClassification{}, fmt.Errorf("gpg exited %d without verification status (%s)", res.Exit, detail)
+	}
 	cls := classifyGPGStatus(st, res.Exit)
 	return cls, nil
 }

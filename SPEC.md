@@ -78,6 +78,11 @@ during verification.
 | 1 | `INVALID`, `UNKNOWN`, `EXPIRED` or `REVOKED`, including a signer mismatch or unavailable public key |
 | 2 | Usage, file I/O or tool execution error |
 
+If GPG cannot start or exits unsuccessfully without emitting a status
+record, `verify` reports the tool error on stderr and exits 2. When GPG
+reports a missing key or unusable signature data, `verify` returns
+`UNKNOWN` and exits 1.
+
 ## Practical limits
 
 The CLI reads the entire file into memory and uses temporary files for GPG.
