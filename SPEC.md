@@ -61,6 +61,13 @@ no authority.
   actual signing fingerprint with any supplied `--trusted` values, ignoring
   whitespace and case.
 
+For `extract` and `verify`, check all output destinations before writing
+content. Refuse existing files unless `--force` is supplied. Always reject
+non-regular outputs, symbolic links at the destination and aliases of the
+input or another output. A refused destination leaves the set unchanged
+and returns exit 2. Only `AUTHENTIC` and `CRYPTO-VALID` can write outputs
+during verification.
+
 | Verify exit | Result |
 | --- | --- |
 | 0 | `AUTHENTIC` — valid signature matching an expected fingerprint |

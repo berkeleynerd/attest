@@ -146,6 +146,23 @@ gpg --verify page.sig.asc page.payload.html
 
 `extract` does not run GPG verification.
 
+### Protect existing files
+
+Both `extract` and `verify` accept `--payload-out`, `--sig-out` and
+`--evidence-out`. Choose a new file for each output. If you intentionally
+want to replace an existing regular file, add `--force` before the input.
+It applies to every requested output.
+
+Even with `--force`, the signed input and each output must be distinct
+files. Both commands reject symbolic links at the output filename, pipes
+and devices, including `/dev/stdout`. If a destination is refused, the
+command exits 2 without changing any of the files. This check does not
+provide rollback for I/O failures once writing has started.
+
+`--force` does not change verification. With no trusted fingerprint, a
+valid signature still gives `CRYPTO-VALID` and exit 3. A signer mismatch
+does not write any outputs.
+
 ## Trailer format
 
 See [Signing one document](SPEC.md) for the byte layout, evidence fields,

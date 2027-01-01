@@ -56,6 +56,32 @@ func TestIntegrationGPGWorkflow(t *testing.T) {
 		t.Fatal("extracted payload differs")
 	}
 
+	for _, tc := range []struct {
+		name, verdict string
+		code          int
+		options       []string
+	}{
+		{"trusted", "AUTHENTIC:", 0, []string{"--trusted", fprA}},
+		{"untrusted", "CRYPTO-VALID:", 3, nil},
+	} {
+		t.Run(tc.name+" outputs", func(t *testing.T) {
+			edit := []byte("do not overwrite this edit")
+			if err := os.WriteFile(payloadOut, edit, 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := append([]string{"verify"}, tc.options...)
+			args = append(args, "--payload-out", payloadOut)
+			checkOutputCommand(t, 2, "already exists", append(args, attested)...)
+			checkFileBytes(t, payloadOut, edit)
+			checkOutputCommand(t, 2, "input", append(args, "--force", "--sig-out", attested, attested)...)
+			checkFileBytes(t, payloadOut, edit)
+			checkOutputCommand(t, 1, "did not match", "verify", "--trusted", fprB, "--force", "--payload-out", payloadOut, attested)
+			checkFileBytes(t, payloadOut, edit)
+			checkOutputCommand(t, tc.code, tc.verdict, append(args, "--force", attested)...)
+			checkFileBytes(t, payloadOut, payload)
+		})
+	}
+
 	tamperedHash := filepath.Join(dir, "tampered-hash.html")
 	data, _ := os.ReadFile(attested)
 	data[1] ^= 1

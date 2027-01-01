@@ -112,14 +112,12 @@ func runSign(args []string, stdout, stderr io.Writer) int {
 
 func runVerify(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("verify", stderr)
-	var gpgPath, payloadOut, sigOut, evidenceOut string
+	var gpgPath string
 	var trusted trustedList
 	fs.Var(&trusted, "t", "trusted fingerprint")
 	fs.Var(&trusted, "trusted", "trusted fingerprint")
 	fs.StringVar(&gpgPath, "gpg", "gpg", "GPG binary path")
-	fs.StringVar(&payloadOut, "payload-out", "", "write signed payload")
-	fs.StringVar(&sigOut, "sig-out", "", "write detached signature")
-	fs.StringVar(&evidenceOut, "evidence-out", "", "write decoded evidence JSON")
+	outputs := outputFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
@@ -151,19 +149,17 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "SIGNER: %s\n", actual)
 				return 1
 			}
-			if err := writeVerifyOutputs(payloadOut, sigOut, evidenceOut, parsed); err != nil {
-				fmt.Fprintf(stderr, "error: %v\n", err)
-				return 2
-			}
+		}
+		if err := outputs.write(fs.Arg(0), parsed); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 2
+		}
+		if len(trusted) > 0 {
 			fmt.Fprintln(stdout, "AUTHENTIC: signature verified and trusted fingerprint matched")
 			fmt.Fprintln(stdout, "HASH: sha256 and sha512 match")
 			fmt.Fprintf(stdout, "SIGNER: %s\n", actual)
 			fmt.Fprintln(stdout, "TRUST: trusted fingerprint matched")
 			return 0
-		}
-		if err := writeVerifyOutputs(payloadOut, sigOut, evidenceOut, parsed); err != nil {
-			fmt.Fprintf(stderr, "error: %v\n", err)
-			return 2
 		}
 		fmt.Fprintln(stdout, "CRYPTO-VALID: signature math verified")
 		fmt.Fprintln(stdout, "HASH: sha256 and sha512 match")
@@ -177,15 +173,12 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 
 func runExtract(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("extract", stderr)
-	var payloadOut, sigOut, evidenceOut string
-	fs.StringVar(&payloadOut, "payload-out", "", "write signed payload")
-	fs.StringVar(&sigOut, "sig-out", "", "write detached signature")
-	fs.StringVar(&evidenceOut, "evidence-out", "", "write decoded evidence JSON")
+	outputs := outputFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
-	if fs.NArg() != 1 || (payloadOut == "" && sigOut == "" && evidenceOut == "") {
+	if fs.NArg() != 1 || outputs.empty() {
 		fmt.Fprintln(stderr, "error: usage: attest extract [options] INPUT.attest.html; at least one output option is required")
 		return 2
 	}
@@ -193,7 +186,7 @@ func runExtract(args []string, stdout, stderr io.Writer) int {
 	if code != 0 {
 		return code
 	}
-	if err := writeVerifyOutputs(payloadOut, sigOut, evidenceOut, parsed); err != nil {
+	if err := outputs.write(fs.Arg(0), parsed); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
@@ -236,28 +229,6 @@ func printNonValidVerdict(stdout io.Writer, cls VerificationClassification) {
 	default:
 		fmt.Fprintf(stdout, "UNKNOWN: %s\n", cls.Message)
 	}
-}
-
-func writeVerifyOutputs(payloadOut, sigOut, evidenceOut string, p ParsedAttestation) error {
-	if payloadOut != "" {
-		if err := os.WriteFile(payloadOut, p.Payload, 0644); err != nil {
-			return err
-		}
-	}
-	if sigOut != "" {
-		if p.Signature.Armor == "" {
-			return errUnsupportedSig
-		}
-		if err := os.WriteFile(sigOut, []byte(p.Signature.Armor), 0644); err != nil {
-			return err
-		}
-	}
-	if evidenceOut != "" {
-		if err := os.WriteFile(evidenceOut, p.EvidenceJSON, 0644); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func defaultOutputPath(input string) string {
@@ -323,13 +294,12 @@ sign options:
 verify options:
   -t, --trusted FPR    Expected signer fingerprint. May be repeated.
   --gpg PATH           GPG binary path. Default: gpg.
-  --payload-out FILE   Write signed payload bytes to FILE.
-  --sig-out FILE       Write embedded OpenPGP signature to FILE.
-  --evidence-out FILE  Write decoded evidence JSON to FILE.
 
-extract options:
+verify and extract output options (extract requires at least one file):
   --payload-out FILE   Write signed payload bytes.
   --sig-out FILE       Write OpenPGP detached signature.
   --evidence-out FILE  Write decoded evidence JSON.
+  --force              Allow overwriting existing regular output files.
+  Outputs must be distinct from the input and each other, even with --force.
 `, ToolName, ToolVersion)
 }
