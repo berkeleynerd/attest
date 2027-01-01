@@ -96,10 +96,15 @@ func payloadHashes(payload []byte) (string, string) {
 }
 
 func ensurePayloadHasNoMarkers(payload []byte) error {
-	if bytes.Contains(payload, []byte(StartMarker)) {
+	// The trailer's first LF can complete a marker on the last line.
+	contains := func(marker string) bool {
+		return bytes.Contains(payload, []byte(marker)) ||
+			bytes.HasSuffix(payload, []byte(strings.TrimSuffix(marker, "\n")))
+	}
+	if contains(StartMarker) {
 		return errPayloadStartMark
 	}
-	if bytes.Contains(payload, []byte(EndMarker)) {
+	if contains(EndMarker) {
 		return errPayloadEndMark
 	}
 	return nil

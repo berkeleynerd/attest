@@ -2,8 +2,30 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestSignRejectsMarkerCompletedByTrailer(t *testing.T) {
+	for _, tc := range []struct {
+		marker string
+		want   error
+	}{{StartMarker, errPayloadStartMark}, {EndMarker, errPayloadEndMark}} {
+		dir := t.TempDir()
+		input, output := filepath.Join(dir, "input.html"), filepath.Join(dir, "output.html")
+		payload := []byte("document" + strings.TrimSuffix(tc.marker, "\n"))
+		if err := os.WriteFile(input, payload, 0600); err != nil {
+			t.Fatal(err)
+		}
+		checkOutputCommand(t, 2, tc.want.Error(), "sign", "-k", "unused", "--gpg", filepath.Join(dir, "no-gpg"), "-o", output, input)
+		if _, err := os.Stat(output); !os.IsNotExist(err) {
+			t.Fatalf("unexpected output for %q: %v", tc.marker, err)
+		}
+		checkFileBytes(t, input, payload)
+	}
+}
 
 func FuzzPayloadRoundTrip(f *testing.F) {
 	f.Add([]byte{})
@@ -12,11 +34,20 @@ func FuzzPayloadRoundTrip(f *testing.F) {
 	f.Add([]byte("<html>\r\n  line\t \r\n</html>\r\n"))
 	f.Add([]byte(" \r\n\t\n\n"))
 	f.Add([]byte{0x00, 0xff, 0x80, '\r', '\n'})
+	for _, marker := range []string{StartMarker, EndMarker} {
+		lastLine := strings.TrimSuffix(marker, "\n")
+		f.Add([]byte("page" + lastLine))
+		f.Add([]byte("page" + lastLine + "x"))
+	}
 
 	f.Fuzz(func(t *testing.T, original []byte) {
-		// The literal framing markers are reserved and cannot be signed.
-		if bytes.Contains(original, []byte(StartMarker)) || bytes.Contains(original, []byte(EndMarker)) {
-			t.Skip()
+		// Check the actual join, including the first byte of the trailer.
+		joined := append(bytes.Clone(original), StartMarker[0])
+		if bytes.Contains(joined, []byte(StartMarker)) || bytes.Contains(joined, []byte(EndMarker)) {
+			if _, err := buildAttestedFile(original, sampleEvidence(original)); err == nil {
+				t.Fatal("accepted a reserved marker in the payload or at its boundary")
+			}
+			return
 		}
 		payload, err := payloadForSigning(bytes.Clone(original), false)
 		if err != nil {

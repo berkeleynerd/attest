@@ -20,6 +20,9 @@ Each `\n` in a marker is one LF byte (`0x0a`). Each marker must occur exactly
 once. The end marker's final LF must be the last byte in the file. If the
 original document ends with LF, two LF bytes precede `<!--ATTEST`. The first
 belongs to the signed document and the second starts the marker.
+The signer also rejects a payload ending in either marker without its final
+LF. Appending the trailer would complete that marker and make the boundary
+ambiguous. Other payloads need no final newline.
 
 GPG signs the payload as a detached OpenPGP binary document (class `00`).
 Text-mode signatures are rejected because they allow line-ending changes.
