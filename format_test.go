@@ -50,6 +50,9 @@ func TestTrailerStructuralRejections(t *testing.T) {
 		{"missing end", good[:len(good)-len(EndMarker)], errMissingEnd},
 		{"extra bytes", append(append([]byte{}, good...), 'x'), errTrailingBytes},
 		{"end before start", []byte(EndMarker + StartMarker), errEndBeforeStart},
+		{"shared newline", []byte(StartMarker + EndMarker[1:]), errEmptyEvidence},
+		{"empty evidence", []byte(StartMarker + EndMarker), errEmptyEvidence},
+		{"whitespace only", []byte(StartMarker + " \t\n\r\f\v" + EndMarker), errEmptyEvidence},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

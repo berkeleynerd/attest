@@ -28,6 +28,7 @@ var (
 	errDuplicateStart   = errors.New("attestation start marker appears more than once")
 	errDuplicateEnd     = errors.New("attestation end marker appears more than once")
 	errEndBeforeStart   = errors.New("attestation end marker appears before start marker")
+	errEmptyEvidence    = errors.New("attestation evidence is empty")
 	errTrailingBytes    = errors.New("bytes appear after attestation end marker")
 	errMalformedBase64  = errors.New("attestation evidence base64 is malformed")
 	errMalformedJSON    = errors.New("attestation evidence JSON is malformed")
@@ -161,7 +162,8 @@ func parseTrailer(data []byte) (payload []byte, evidenceJSON []byte, evidence Ev
 		err = errMissingStart
 		return
 	}
-	if bytes.Index(data[firstStart+len(start):], start) >= 0 {
+	bodyStart := firstStart + len(start)
+	if bytes.Index(data[bodyStart:], start) >= 0 {
 		err = errDuplicateStart
 		return
 	}
@@ -178,13 +180,22 @@ func parseTrailer(data []byte) (payload []byte, evidenceJSON []byte, evidence Ev
 		err = errEndBeforeStart
 		return
 	}
+	// Adjacent marker lines can share a newline. Check both boundaries
+	// before slicing out the evidence.
+	if firstEnd <= bodyStart {
+		err = errEmptyEvidence
+		return
+	}
 	if firstEnd+len(end) != len(data) {
 		err = errTrailingBytes
 		return
 	}
 	payload = data[:firstStart]
-	body := data[firstStart+len(start) : firstEnd]
-	compact := stripASCIIWhitespace(body)
+	compact := stripASCIIWhitespace(data[bodyStart:firstEnd])
+	if len(compact) == 0 {
+		err = errEmptyEvidence
+		return
+	}
 	evidenceJSON, err = base64.StdEncoding.Strict().DecodeString(string(compact))
 	if err != nil {
 		err = fmt.Errorf("%w: %v", errMalformedBase64, err)

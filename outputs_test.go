@@ -32,6 +32,24 @@ func checkFileBytes(t *testing.T, path string, want []byte) {
 	}
 }
 
+func TestEmptyEvidenceCommands(t *testing.T) {
+	dir := t.TempDir()
+	input, output := filepath.Join(dir, "page.html"), filepath.Join(dir, "output")
+	data := []byte("document" + StartMarker + EndMarker[1:])
+	if err := os.WriteFile(input, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"verify", "extract"} {
+		checkOutputCommand(t, 1, "INVALID: attestation evidence is empty", command, "--payload-out", output, input)
+	}
+	checkOutputCommand(t, 2, "existing attestation trailer is malformed: attestation evidence is empty",
+		"sign", "--strip-existing", "-k", "unused", "--gpg", filepath.Join(dir, "no-gpg"), "-o", output, input)
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("unexpected output for empty evidence: %v", err)
+	}
+	checkFileBytes(t, input, data)
+}
+
 func TestExtractOutputs(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "page.attest.html")
